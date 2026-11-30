@@ -48,9 +48,18 @@ const RADIUS_KM = 10, MAX_CANDIDATES = 6;
 
 const spots = JSON.parse(readFileSync(here("../capture/spots.json"), "utf8")).filter(s => s.lat && s.lng);
 const its = await itsList();
+// UTIC을 못 받으면(집 IP가 바뀌었거나 점검 중) 지난번 결과를 그대로 써요. 서울 영상 주소는 잘 바뀌지 않아요
+const uticLast = here("./.utic-last.json");
 let utic = {};
-try { utic = await uticCams(spots); console.log(`UTIC: ${Object.keys(utic).length}곳에 시내 카메라를 찾았어요`); }
-catch (e) { console.log("UTIC 목록을 못 받아서 이번엔 빼요:", e.message); }
+try {
+  utic = await uticCams(spots);
+  if (!Object.keys(utic).length) throw new Error("찾은 카메라가 없어요");
+  writeFileSync(uticLast, JSON.stringify(utic));
+  console.log(`UTIC: ${Object.keys(utic).length}곳에 시내 카메라를 찾았어요`);
+} catch (e) {
+  utic = existsSync(uticLast) ? JSON.parse(readFileSync(uticLast, "utf8")) : {};
+  console.log(`UTIC 목록을 못 받아서 지난번 결과(${Object.keys(utic).length}곳)를 써요: ${e.message}`);
+}
 
 // 명소마다 10km 안 카메라 가까운 순으로 최대 6대 후보를 넘겨요. 어떤 화면을 보여줄지는 Lambda가 골라요.
 const cams = {}, missing = [];
