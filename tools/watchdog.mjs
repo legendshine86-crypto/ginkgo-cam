@@ -2,13 +2,15 @@
 // 기록은 tools/watchdog.log 에 남겨서 주소가 얼마나 유지되는지 재는 데도 써요.
 import { appendFileSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 const REFRESH_AFTER_H = 18; // 주소는 최소 19시간 유지되는 걸 확인했어요. 넉넉하게 18시간마다 새로 받아요
 const log = msg => appendFileSync(new URL("./watchdog.log", import.meta.url), `${new Date().toISOString()} ${msg}\n`);
 const bucket = JSON.parse(readFileSync(new URL("../lambda/deploy-config.json", import.meta.url), "utf8").replace(/^﻿/, "")).bucket;
 const refresh = reason => {
   log(`주소를 새로 받아요: ${reason}`);
-  const out = execFileSync(process.execPath, [new URL("./refresh-cams.mjs", import.meta.url).pathname.replace(/^\/(\w:)/, "$1")], { encoding: "utf8" });
+  // URL.pathname은 한글 경로(사용자 이름)를 %EC.. 로 바꿔서 파일을 못 찾아요. fileURLToPath로 진짜 경로를 써요
+  const out = execFileSync(process.execPath, [fileURLToPath(new URL("./refresh-cams.mjs", import.meta.url))], { encoding: "utf8" });
   log(out.trim().replace(/\n/g, " / "));
 };
 try {
@@ -23,4 +25,5 @@ try {
   else if (camsAgeH > REFRESH_AFTER_H) refresh(`받은 지 ${camsAgeH.toFixed(1)}시간이 지남`);
 } catch (e) {
   log(`확인 실패: ${e.message}`);
+  process.exitCode = 1; // 작업 스케줄러의 '마지막 실행 결과'에도 실패로 보이게 해요
 }
